@@ -3,6 +3,7 @@
 {% block head %}
   <script>let firstEntry=true;try{firstEntry=sessionStorage.getItem('goldkey-entry-seen')!=='true';}catch{}if(firstEntry)document.documentElement.classList.add('entry-loading');else document.documentElement.dataset.entrySkip='true';if(!location.hash){history.scrollRestoration='manual';scrollTo(0,0);}</script>
   <link rel="modulepreload" href="/static/showcase-worker-controller.mjs"><link rel="modulepreload" href="/static/entry-screen.mjs">
+  {# PENDING: replace instant-panorama-* with approved GKM stand hero when supplied. See docs/homepage-image-replacement.md #}
   <link rel="preload" as="image" href="/static/environments/instant-panorama-mobile.webp" media="(max-width:760px)" fetchpriority="high">
   <link rel="preload" as="image" href="/static/environments/instant-panorama-desktop.webp" media="(min-width:761px)" fetchpriority="high">
 {% endblock %}
