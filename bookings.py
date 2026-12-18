@@ -45,8 +45,41 @@ def register_booking_routes(app, load_venues):
     def form_token():
         return signer.dumps({'form': 'booking-request'})
 
+    # PostgreSQL when DATABASE_URL is set (production); otherwise a local SQLite file.
+    app.config.setdefault('DATABASE_URL', os.environ.get('DATABASE_URL', ''))
+
+    class Store:
+        """Tiny adapter so the same SQL runs on SQLite (local/tests) and PostgreSQL (production)."""
+        def __init__(self, raw, postgres):
+            self.raw, self.postgres = raw, postgres
+
+        def execute(self, sql, params=()):
+            if self.postgres:
+                return self.raw.execute(sql.replace('?', '%s'), params)
+            return self.raw.execute(sql, params)
+
     @contextmanager
     def connection():
+        url = app.config.get('DATABASE_URL')
+        if url:
+            import psycopg
+            from psycopg.rows import dict_row
+            # Connections are short-lived: serverless functions should not hold pools open.
+            options = {}
+            if 'sslrootcert' not in url:
+                # The bundled libpq cannot always find the OS trust store; use certifi's CA list.
+                import certifi
+                options['sslrootcert'] = certifi.where()
+            with psycopg.connect(url, row_factory=dict_row, connect_timeout=10, **options) as raw:
+                store = Store(raw, True)
+                store.execute('''CREATE TABLE IF NOT EXISTS booking_requests (
+                    reference TEXT PRIMARY KEY, request_key TEXT UNIQUE NOT NULL,
+                    created_at TEXT NOT NULL, status TEXT NOT NULL,
+                    payload TEXT NOT NULL, payload_hash TEXT NOT NULL,
+                    total_pence INTEGER NOT NULL, artwork_name TEXT,
+                    artwork_type TEXT, artwork BYTEA)''')
+                yield store  # the with-block commits on success and rolls back on error
+            return
         path = Path(app.config['BOOKING_DB'])
         path.parent.mkdir(parents=True, exist_ok=True)
         db = sqlite3.connect(path)
@@ -59,9 +92,18 @@ def register_booking_routes(app, load_venues):
             artwork_type TEXT, artwork BLOB)''')
         try:
             with db:
-                yield db
+                yield Store(db, False)
         finally:
             db.close()
+
+    def storage_errors():
+        errors = [sqlite3.Error]
+        try:
+            import psycopg
+            errors.append(psycopg.Error)
+        except ImportError:
+            pass
+        return tuple(errors)
 
     def text(data, name, maximum, required=False):
         value = str(data.get(name, '')).strip()
@@ -159,9 +201,17 @@ def register_booking_routes(app, load_venues):
         except (ValueError, TypeError, KeyError, json.JSONDecodeError) as error:
             message = str(error) if isinstance(error, ValueError) else 'Please check your request and try again.'
             return jsonify(error=message if len(message) < 180 else 'Please check your request and try again.'), 400
-        except sqlite3.Error:
+        except storage_errors():
             app.logger.exception('Booking request storage failed')
             return jsonify(error='Your request could not be saved. Your campaign is still here; please try again.'), 503
+
+    @app.cli.command('booking-db-check')
+    def booking_db_check():
+        """Confirm the configured database is reachable and the table exists."""
+        backend = 'PostgreSQL' if app.config.get('DATABASE_URL') else 'SQLite'
+        with connection() as db:
+            count = db.execute('SELECT COUNT(*) AS n FROM booking_requests').fetchone()['n']
+        click.echo(f'{backend} OK - {count} stored request(s).')
 
     @app.cli.command('booking-requests')
     @click.option('--reference', default=None, help='Show the full details of one request.')

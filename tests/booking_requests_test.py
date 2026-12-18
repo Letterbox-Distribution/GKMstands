@@ -17,6 +17,8 @@ class BookingRequestTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.previous_db = app.config['BOOKING_DB']
+        self.previous_url = app.config.get('DATABASE_URL', '')
+        app.config['DATABASE_URL'] = ''  # tests never touch a real PostgreSQL database
         app.config['BOOKING_DB'] = str(Path(self.directory.name) / 'requests.sqlite3')
         self.client = app.test_client()
         html = self.client.get('/plan').data.decode()
@@ -30,6 +32,7 @@ class BookingRequestTests(unittest.TestCase):
 
     def tearDown(self):
         app.config['BOOKING_DB'] = self.previous_db
+        app.config['DATABASE_URL'] = self.previous_url
         self.directory.cleanup()
 
     def submit(self, payload=None, **extra):

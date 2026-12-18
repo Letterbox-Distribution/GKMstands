@@ -8,6 +8,22 @@ Requests are stored privately in `instance/booking-requests.sqlite3`, including 
 
 Review the queue with `python -m flask --app app booking-requests`. Inspect one request with `python -m flask --app app booking-requests --reference GKE-...`. Set `GKM_BOOKING_DB` to use another private database and `GKM_SECRET_KEY` to keep form signing stable between server restarts. Do not put the database or customer artwork in `static/`; `instance/` is git-ignored. Browser QA uses an isolated temporary database.
 
+## Production database (PostgreSQL on BIAS IT)
+
+When `DATABASE_URL` is set, requests are stored in PostgreSQL instead of SQLite (same table, `artwork` is `BYTEA`). Without it the app uses the local SQLite file, which is what the tests use. The table is created automatically on first use.
+
+Set this as an environment variable in Vercel (Project → Settings → Environment Variables, Production and Preview). Never commit it or put the password in the repo:
+
+```
+DATABASE_URL=postgresql://gkm_edition_app:<URL-ENCODED-PASSWORD>@gkm-db.letterboxdistribution.com:5433/gkm_edition?sslmode=verify-full
+```
+
+- Do not add `sslrootcert` to the URL. The app supplies the `certifi` CA bundle itself, because the bundled libpq cannot reliably find the OS trust store. The server's Let's Encrypt chain (leaf, YE1, Root YE, ISRG Root X2) is complete and verifies against public roots.
+- URL-encode special characters in the password (`@` → `%40`, `/` → `%2F`, `:` → `%3A`).
+- Also set `GKM_SECRET_KEY` (long random string) so booking-form tokens stay valid across serverless instances.
+- Check connectivity locally with `DATABASE_URL=... python -m flask --app app booking-db-check`, then review stored requests with `booking-requests` as before.
+- External access is for testing; BIAS IT will close it when the site moves onto their infrastructure.
+
 ## Visual specification and comparison
 
 Concept references: `docs/designs/edition-about.png`, `edition-service.png`, `edition-booking.png`. The built-in image generation tool created these concepts and the editorial photography. The existing brand mark was preserved as native SVG. Final assets are `static/editorial/hotel-editorial-{600,1100}.webp` and `a5-editorial-{600,1100}.webp`; all are lazy-loaded below the showcase. No generated screenshot is used as page UI.
