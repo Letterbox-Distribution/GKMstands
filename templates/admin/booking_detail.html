@@ -1,0 +1,17 @@
+{% extends 'admin/base.html' %}
+{% block title %}Booking {{ booking.id }}{% endblock %}
+{% block content %}
+<h1>Booking {{ booking.id }}</h1>
+<dl class="admin-dl">
+  <div><dt>Company</dt><dd>{{ booking.company_name }}</dd></div>
+  <div><dt>Contact</dt><dd>{{ booking.contact_name }} · {{ booking.email }} · {{ booking.phone }}</dd></div>
+  <div><dt>Stand</dt><dd>{{ booking.stand_id }} · {{ booking.stand_name }} · {{ booking.location }}</dd></div>
+  <div><dt>Position</dt><dd>{{ booking.position }}</dd></div>
+  <div><dt>Weeks</dt><dd>{% for week in weeks %}{{ week.iso_year }}-W{{ '%02d'|format(week.iso_week) }}{% if not loop.last %}, {% endif %}{% endfor %}</dd></div>
+  <div><dt>Cost per week</dt><dd>{{ money(booking.weekly_pence) }}</dd></div>
+  <div><dt>Sales rep</dt><dd>{{ booking.rep_name or '—' }}</dd></div>
+  <div><dt>Commission</dt><dd>{% if booking.commission_pence is not none %}{{ money(booking.commission_pence) }} at {{ '%.0f'|format((booking.commission_rate or 0) * 100) }}%{% else %}—{% endif %}</dd></div>
+  {% if booking.request_reference %}<div><dt>Source request</dt><dd>{{ booking.request_reference }}</dd></div>{% endif %}
+  {% if booking.notes %}<div><dt>Notes</dt><dd>{{ booking.notes }}</dd></div>{% endif %}
+</dl>
+{% endblock %}

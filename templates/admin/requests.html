@@ -1,0 +1,21 @@
+{% extends 'admin/base.html' %}
+{% block title %}Booking requests{% endblock %}
+{% block content %}
+<h1>Public booking requests</h1>
+<table class="admin-table">
+  <thead><tr><th>Reference</th><th>Status</th><th>Name</th><th>Company</th><th>Received</th></tr></thead>
+  <tbody>
+    {% for item in requests %}
+    <tr>
+      <td><a href="{{ url_for('admin.request_detail', reference=item.reference) }}">{{ item.reference }}</a></td>
+      <td>{{ item.status }}</td>
+      <td>{{ item.payload.name }}</td>
+      <td>{{ item.payload.company or '—' }}</td>
+      <td>{{ item.created_at }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5">No public requests yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

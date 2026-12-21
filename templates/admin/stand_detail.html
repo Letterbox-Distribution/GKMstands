@@ -1,0 +1,29 @@
+{% extends 'admin/base.html' %}
+{% block title %}{{ stand.stand_id }}{% endblock %}
+{% block content %}
+<h1>{{ stand.stand_id }} · {{ stand.name }}</h1>
+<p>{{ stand.location }}</p>
+<table class="admin-table">
+  <thead><tr><th>Position</th><th>Cost per week</th></tr></thead>
+  <tbody>
+    {% for position in positions %}
+    <tr><td>{{ position.position }}</td><td>{{ money(position.weekly_pence) }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+<h2>Order history</h2>
+<table class="admin-table">
+  <thead><tr><th>Company</th><th>Position</th><th>Created</th></tr></thead>
+  <tbody>
+    {% for booking in history %}
+    <tr>
+      <td><a href="{{ url_for('admin.booking_detail', booking_id=booking.id) }}">{{ booking.company_name }}</a></td>
+      <td>{{ booking.position }}</td>
+      <td>{{ booking.created_at }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="3">No bookings yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

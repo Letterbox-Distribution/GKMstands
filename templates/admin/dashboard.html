@@ -1,0 +1,17 @@
+{% extends 'admin/base.html' %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+<p>Stand inventory, client records and confirmed bookings.</p>
+<ul class="admin-stats">
+  <li><strong>{{ stats.stands }}</strong><span>Stands</span></li>
+  <li><strong>{{ stats.clients }}</strong><span>Clients</span></li>
+  <li><strong>{{ stats.bookings }}</strong><span>Bookings</span></li>
+  <li><strong>{{ stats.requests }}</strong><span>Open requests</span></li>
+  <li><strong>{{ money(stats.commission) }}</strong><span>{% if admin_user.role == 'sales_rep' %}Your commission{% else %}Commission{% endif %}</span></li>
+</ul>
+<p class="admin-actions">
+  <a class="admin-button" href="{{ url_for('admin.availability') }}">View availability</a>
+  <a class="admin-button" href="{{ url_for('admin.booking_new') }}">Create a booking</a>
+</p>
+{% endblock %}

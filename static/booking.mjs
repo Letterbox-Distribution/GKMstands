@@ -10,7 +10,7 @@ const draftKey='goldkey-edition-campaign-v1',receiptKey='goldkey-edition-receipt
 const esc=value=>String(value??'').replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
 const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const fresh=()=>({campaign:'',cities:[...cityNames],budget:null,weeks:1,start:'',placements:[],requestKey:crypto.randomUUID?.()||[...crypto.getRandomValues(new Uint8Array(16))].map(value=>value.toString(16).padStart(2,'0')).join('')});
-let state=fresh(),step=1,cityFilter='',search='',expandedVenue='',focusedVenue='',noticeTimer,map,mapPromise,markers=[],artwork,artworkUrl,receipt,submitting=false;
+let state=fresh(),step=1,cityFilter='',search='',expandedVenue='',focusedVenue='',noticeTimer,map,mapPromise,markers=[],artwork,artworkUrl,receipt,submitting=false,bookedSlots=new Set();
 try{
  const saved=JSON.parse(sessionStorage.getItem(draftKey));
  if(saved&&campaignLabels[saved.campaign]){
@@ -55,7 +55,7 @@ async function go(next,{history=true,focus=true}={}){
  step=next;document.body.dataset.step=String(next);clearTimeout(noticeTimer);$('#booking-notice').hidden=true;
  document.querySelectorAll('[data-booking-step]').forEach(section=>section.hidden=Number(section.dataset.bookingStep)!==step);
  $('#booking-confirmation').hidden=true;
- if(next===2)renderDiscovery(true);
+ if(next===2){await refreshAvailability();renderDiscovery(true);}
  if(next===3)renderReview();
  sync();
  const hash=['','#campaign','#locations','#review'][next];
@@ -74,9 +74,10 @@ document.querySelectorAll('[data-booking-city]').forEach(button=>button.addEvent
  if(previous!==state.placements.length)notify('Spaces in '+city+' were removed from your plan.');
  sync();
 }));
-for(const id of ['booking-budget','booking-weeks','booking-start'])$('#'+id).addEventListener('change',()=>{
+for(const id of ['booking-budget','booking-weeks','booking-start'])$('#'+id).addEventListener('change',async()=>{
  state.budget=$('#booking-budget').value===''?null:Math.round(Number($('#booking-budget').value)*100);
  state.weeks=Math.max(1,Math.min(52,Number($('#booking-weeks').value)||1));state.start=$('#booking-start').value;sync();
+ if(step===2){await refreshAvailability();renderDiscovery();}
 });
 $('#booking-brief').addEventListener('submit',event=>{
  event.preventDefault();const message=!state.campaign?'Choose what you are promoting to continue.':!state.cities.length?'Choose at least one city to continue.':'';
@@ -85,6 +86,19 @@ $('#booking-brief').addEventListener('submit',event=>{
  cityFilter='';go(2);
 });
 
+function slotBooked(venueId,slotId){return bookedSlots.has(venueId+':'+slotId);}
+async function refreshAvailability(){
+ bookedSlots=new Set();
+ if(!state.start)return;
+ try{
+  const response=await fetch('/api/availability?start='+encodeURIComponent(state.start)+'&weeks='+state.weeks);
+  if(!response.ok)return;
+  const data=await response.json();
+  bookedSlots=new Set((data.booked||[]).map(item=>item.venue_id+':'+item.slot_id));
+  const kept=state.placements.filter(item=>!slotBooked(item.venue_id,item.slot_id));
+  if(kept.length!==state.placements.length){state.placements=kept;notify('Some spaces are already booked for those weeks and were removed from your plan.');}
+ }catch{/* The planner still works if live availability cannot be loaded. */}
+}
 function visibleVenues(){return venues.filter(venue=>state.cities.includes(venue.city)&&(!cityFilter||venue.city===cityFilter)&&(!search||[venue.name,venue.city,venue.area,venue.type].join(' ').toLowerCase().includes(search))).sort((a,b)=>recommendation(b,filters()).score-recommendation(a,filters()).score||cheapest(a)-cheapest(b));}
 function renderDiscovery(refit=false){
  const available=visibleVenues();
@@ -95,8 +109,8 @@ function renderDiscovery(refit=false){
  $('#booking-venues').innerHTML=available.length?available.map(venue=>{
   const photo=venuePhoto(venue.type),chosen=selectedAt(venue),number=venues.indexOf(venue)+1;
   return '<article class="booking-venue'+(chosen.length?' is-selected':'')+(focusedVenue===venue.id?' is-focused':'')+'" id="venue-'+venue.id+'"><div class="booking-venue-image"><img src="'+photo.src+'" alt="Representative '+photo.kind+' setting, not the actual venue" width="640" height="360" loading="lazy" decoding="async">'+(chosen.length?'<span class="booking-selected-badge"><b>✓</b>'+chosen.length+' selected</span>':'')+'</div><div class="booking-venue-copy"><div class="booking-venue-title"><span class="booking-location-number">'+number+'</span><h3>'+esc(venue.name)+'</h3></div><p>'+esc(venue.city+' · '+venue.area)+'<br>'+esc(venue.type)+'</p><div class="booking-venue-bottom"><span class="booking-venue-price">From <strong>'+money(cheapest(venue))+'</strong> / week</span><button type="button" class="edition-text-button" data-open-venue="'+venue.id+'" aria-expanded="'+(expandedVenue===venue.id)+'" aria-controls="spaces-'+venue.id+'">'+(chosen.length?'Edit spaces':'Choose space')+' '+(expandedVenue===venue.id?'−':'↗')+'</button></div></div><div class="booking-spaces" id="spaces-'+venue.id+'"'+(expandedVenue===venue.id?'':' hidden')+'><strong>Choose your A5 space</strong><div class="booking-space-grid">'+venue.facings.map((slot,index)=>{
-   const selected=chosen.some(item=>item.slot_id===slot.id),label=slot.label.replace(' - ',' ');
-   return '<button type="button" data-select-venue="'+venue.id+'" data-select-space="'+slot.id+'" aria-pressed="'+selected+'" aria-label="'+esc(label+' at '+venue.name+', '+money(slot.weekly_pence)+' per week')+'"><span>'+ (selected?'✓':index+1)+'</span><span>'+esc(label)+'<small>'+money(slot.weekly_pence)+' / week</small></span></button>';
+   const selected=chosen.some(item=>item.slot_id===slot.id),label=slot.label.replace(' - ',' '),booked=slotBooked(venue.id,slot.id);
+   return '<button type="button" data-select-venue="'+venue.id+'" data-select-space="'+slot.id+'" aria-pressed="'+selected+'" '+(booked?'disabled ':'')+'aria-label="'+esc(label+' at '+venue.name+', '+(booked?'unavailable':' '+money(slot.weekly_pence)+' per week'))+'"><span>'+ (selected?'✓':index+1)+'</span><span>'+esc(label)+'<small>'+(booked?'Unavailable':money(slot.weekly_pence)+' / week')+'</small></span></button>';
   }).join('')+'</div></div></article>';
  }).join(''):'<p class="booking-empty">No locations match that search. Try another name or city.</p>';
  updateMap(refit);
@@ -106,7 +120,7 @@ $('#locations-step').addEventListener('click',event=>{
  const open=event.target.closest('[data-open-venue]');if(open){expandedVenue=expandedVenue===open.dataset.openVenue?'':open.dataset.openVenue;renderDiscovery();document.querySelector('[data-open-venue="'+open.dataset.openVenue+'"]').focus({preventScroll:true});return;}
  const choice=event.target.closest('[data-select-space]');if(choice){
   const {selectVenue:venue_id,selectSpace:slot_id}=choice.dataset,index=state.placements.findIndex(item=>item.venue_id===venue_id&&item.slot_id===slot_id);
-  if(index>=0)state.placements.splice(index,1);else state.placements.push({venue_id,slot_id});
+  if(index>=0)state.placements.splice(index,1);else if(!slotBooked(venue_id,slot_id))state.placements.push({venue_id,slot_id});
   sync();renderDiscovery();document.querySelector('[data-select-venue="'+venue_id+'"][data-select-space="'+slot_id+'"]').focus({preventScroll:true});
   return;
  }

@@ -1,0 +1,52 @@
+{% extends 'admin/base.html' %}
+{% block title %}New booking{% endblock %}
+{% block content %}
+<h1>Create a booking</h1>
+<p>Assign a company to one stand position for one or more ISO weeks. Example: weeks 18 and 19.</p>
+{% if error %}<p class="admin-flash admin-flash-error" role="alert">{{ error }}</p>{% endif %}
+{% if not clients %}
+<p>Add a <a href="{{ url_for('admin.clients') }}">client record</a> before creating a booking.</p>
+{% else %}
+<form method="post" class="admin-form admin-card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Company
+    <select name="client_id" required>
+      <option value="">Choose a client</option>
+      {% for client in clients %}
+      <option value="{{ client.id }}" {% if form.client_id == client.id|string %}selected{% endif %}>{{ client.company_name }} · {{ client.contact_name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Stand
+    <select name="stand_id" required>
+      <option value="">Choose a stand</option>
+      {% for stand in stands %}
+      <option value="{{ stand.stand_id }}" {% if form.stand_id == stand.stand_id %}selected{% endif %}>{{ stand.stand_id }} · {{ stand.name }} · {{ stand.location }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Position
+    <select name="position" required>
+      <option value="">Choose a position</option>
+      {% for position in position_names %}
+      <option value="{{ position }}" {% if form.position == position %}selected{% endif %}>{{ position }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>ISO year <input name="iso_year" type="number" min="2000" max="2100" value="{{ form.iso_year }}" required></label>
+  <label>Weeks <input name="weeks" value="{{ form.weeks }}" placeholder="18, 19" required></label>
+  {% if admin_user.role != 'sales_rep' %}
+  <label>Sales rep
+    <select name="sales_rep_id">
+      <option value="">None</option>
+      {% for rep in reps %}
+      <option value="{{ rep.id }}" {% if form.sales_rep_id == rep.id|string %}selected{% endif %}>{{ rep.display_name }} ({{ '%.0f'|format(rep.commission_rate * 100) }}%)</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% endif %}
+  <label>Notes <textarea name="notes" rows="3">{{ form.notes }}</textarea></label>
+  <button type="submit">Save booking</button>
+</form>
+{% endif %}
+{% endblock %}

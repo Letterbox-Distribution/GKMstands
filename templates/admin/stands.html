@@ -1,0 +1,24 @@
+{% extends 'admin/base.html' %}
+{% block title %}Stands{% endblock %}
+{% block content %}
+<h1>Stands</h1>
+<p>Availability shown for ISO week {{ iso_year }}-W{{ '%02d'|format(iso_week) }}.</p>
+{% for stand in stands %}
+<article class="admin-card">
+  <h2><a href="{{ url_for('admin.stand_detail', stand_code=stand.stand_id) }}">{{ stand.stand_id }} · {{ stand.name }}</a></h2>
+  <p>{{ stand.location }} · from {{ money(stand.weekly_cost_pence) }} / week</p>
+  <table class="admin-table">
+    <thead><tr><th>Position</th><th>Cost per week</th><th>Availability</th></tr></thead>
+    <tbody>
+      {% for position in stand.positions %}
+      <tr>
+        <td>{{ position.position }}</td>
+        <td>{{ money(position.weekly_pence) }}</td>
+        <td>{{ position.availability }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</article>
+{% endfor %}
+{% endblock %}

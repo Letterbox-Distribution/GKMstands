@@ -16,6 +16,8 @@ from flask import jsonify, request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from PIL import Image, UnidentifiedImageError
 
+from database import booked_weeks_for_public, connection as db_connection, storage_errors as db_storage_errors
+
 
 def booking_inventory(venues):
     """Expand legacy shelf rates into the six physical A5 positions."""
@@ -48,62 +50,11 @@ def register_booking_routes(app, load_venues):
     # PostgreSQL when DATABASE_URL is set (production); otherwise a local SQLite file.
     app.config.setdefault('DATABASE_URL', os.environ.get('DATABASE_URL', ''))
 
-    class Store:
-        """Tiny adapter so the same SQL runs on SQLite (local/tests) and PostgreSQL (production)."""
-        def __init__(self, raw, postgres):
-            self.raw, self.postgres = raw, postgres
-
-        def execute(self, sql, params=()):
-            if self.postgres:
-                return self.raw.execute(sql.replace('?', '%s'), params)
-            return self.raw.execute(sql, params)
-
-    @contextmanager
     def connection():
-        url = app.config.get('DATABASE_URL')
-        if url:
-            import psycopg
-            from psycopg.rows import dict_row
-            # Connections are short-lived: serverless functions should not hold pools open.
-            options = {}
-            if 'sslrootcert' not in url:
-                # The bundled libpq cannot always find the OS trust store; use certifi's CA list.
-                import certifi
-                options['sslrootcert'] = certifi.where()
-            with psycopg.connect(url, row_factory=dict_row, connect_timeout=10, **options) as raw:
-                store = Store(raw, True)
-                store.execute('''CREATE TABLE IF NOT EXISTS booking_requests (
-                    reference TEXT PRIMARY KEY, request_key TEXT UNIQUE NOT NULL,
-                    created_at TEXT NOT NULL, status TEXT NOT NULL,
-                    payload TEXT NOT NULL, payload_hash TEXT NOT NULL,
-                    total_pence INTEGER NOT NULL, artwork_name TEXT,
-                    artwork_type TEXT, artwork BYTEA)''')
-                yield store  # the with-block commits on success and rolls back on error
-            return
-        path = Path(app.config['BOOKING_DB'])
-        path.parent.mkdir(parents=True, exist_ok=True)
-        db = sqlite3.connect(path)
-        db.row_factory = sqlite3.Row
-        db.execute('''CREATE TABLE IF NOT EXISTS booking_requests (
-            reference TEXT PRIMARY KEY, request_key TEXT UNIQUE NOT NULL,
-            created_at TEXT NOT NULL, status TEXT NOT NULL,
-            payload TEXT NOT NULL, payload_hash TEXT NOT NULL,
-            total_pence INTEGER NOT NULL, artwork_name TEXT,
-            artwork_type TEXT, artwork BLOB)''')
-        try:
-            with db:
-                yield Store(db, False)
-        finally:
-            db.close()
+        return db_connection(app)
 
     def storage_errors():
-        errors = [sqlite3.Error]
-        try:
-            import psycopg
-            errors.append(psycopg.Error)
-        except ImportError:
-            pass
-        return tuple(errors)
+        return db_storage_errors()
 
     def text(data, name, maximum, required=False):
         value = str(data.get(name, '')).strip()
@@ -164,6 +115,20 @@ def register_booking_routes(app, load_venues):
                 cities.add(venue['city'])
                 lines.append({'venue_id': venue['id'], 'venue': venue['name'], 'city': venue['city'],
                               'slot_id': slot['id'], 'position': slot['label'], 'weekly_pence': slot['weekly_pence']})
+            if start:
+                begin = date.fromisoformat(start)
+                iso = begin.isocalendar()
+                requested_weeks = []
+                from datetime import timedelta
+                monday = date.fromisocalendar(iso.year, iso.week, 1)
+                for offset in range(weeks):
+                    item = (monday + timedelta(weeks=offset)).isocalendar()
+                    requested_weeks.append((item.year, item.week))
+                with connection() as db:
+                    booked = {(row['venue_id'], row['slot_id']) for row in booked_weeks_for_public(db, requested_weeks)}
+                blocked = [line for line in lines if (line['venue_id'], line['slot_id']) in booked]
+                if blocked:
+                    raise ValueError('One of your placements is unavailable for those weeks. Please choose again.')
             total = sum(line['weekly_pence'] * weeks for line in lines)
             payload = {'name': name, 'email': email, 'company': text(data, 'company', 160),
                        'phone': text(data, 'phone', 50), 'notes': text(data, 'notes', 2000),

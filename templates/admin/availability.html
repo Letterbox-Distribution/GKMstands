@@ -1,0 +1,83 @@
+{% extends 'admin/base.html' %}
+{% block title %}Availability{% endblock %}
+{% block content %}
+<h1>Availability</h1>
+<p>Each stand has six positions. A booked position is unavailable only for the selected weeks.</p>
+<form method="get" class="admin-filters">
+  <label>Location
+    <select name="location">
+      <option value="">All locations</option>
+      {% for location in locations %}
+      <option value="{{ location }}" {% if filters.location == location %}selected{% endif %}>{{ location }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Stand
+    <select name="stand">
+      <option value="">All stands</option>
+      {% for stand in stands %}
+      <option value="{{ stand.stand_id }}" {% if filters.stand == stand.stand_id %}selected{% endif %}>{{ stand.stand_id }} · {{ stand.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Position
+    <select name="position">
+      <option value="">All positions</option>
+      {% for position in position_names %}
+      <option value="{{ position }}" {% if filters.position == position %}selected{% endif %}>{{ position }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>ISO year <input name="iso_year" type="number" min="2000" max="2100" value="{{ filters.iso_year }}"></label>
+  <label>Week <input name="week" type="number" min="1" max="53" value="{{ filters.week }}"></label>
+  <label>Month <input name="month" type="month" value="{{ filters.month }}"></label>
+  <label>From <input name="date_from" type="date" value="{{ filters.date_from }}"></label>
+  <label>To <input name="date_to" type="date" value="{{ filters.date_to }}"></label>
+  <label>Availability
+    <select name="availability">
+      <option value="">All</option>
+      <option value="Available" {% if filters.availability == 'Available' %}selected{% endif %}>Available</option>
+      <option value="Booked" {% if filters.availability == 'Booked' %}selected{% endif %}>Booked</option>
+    </select>
+  </label>
+  <label>Sort
+    <select name="sort">
+      {% for value, label in [('stand_id','Stand ID'),('stand_name','Stand name'),('location','Location'),('position','Position'),('weekly_pence','Cost per week'),('availability','Availability'),('iso_week','Week')] %}
+      <option value="{{ value }}" {% if filters.sort == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Direction
+    <select name="dir">
+      <option value="asc" {% if filters.dir != 'desc' %}selected{% endif %}>Ascending</option>
+      <option value="desc" {% if filters.dir == 'desc' %}selected{% endif %}>Descending</option>
+    </select>
+  </label>
+  <button type="submit">Apply filters</button>
+</form>
+<div class="admin-table-wrap">
+  <table class="admin-table">
+    <thead>
+      <tr>
+        <th>Stand ID</th><th>Stand name</th><th>Location</th><th>Position</th>
+        <th>Week</th><th>Cost per week</th><th>Availability</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.stand_id }}</td>
+        <td>{{ row.stand_name }}</td>
+        <td>{{ row.location }}</td>
+        <td>{{ row.position }}</td>
+        <td>{{ row.iso_year }}-W{{ '%02d'|format(row.iso_week) }}</td>
+        <td>{{ money(row.weekly_pence) }}</td>
+        <td><span class="admin-pill admin-pill-{{ row.availability|lower }}">{{ row.availability }}</span></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7">No rows match those filters.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Admin portal{% endblock %} — GoldKey Edition</title>
+  <link rel="stylesheet" href="/static/vendor/fonts.css">
+  <link rel="stylesheet" href="/static/admin.css">
+</head>
+<body class="admin-body">
+  <a class="skip" href="#main-content">Skip to content</a>
+  <header class="admin-header">
+    <a class="admin-brand" href="{{ url_for('admin.dashboard') if admin_user else url_for('admin.login') }}">GoldKey Edition <span>Admin</span></a>
+    {% if admin_user %}
+    <nav aria-label="Admin">
+      <a href="{{ url_for('admin.dashboard') }}">Dashboard</a>
+      <a href="{{ url_for('admin.availability') }}">Availability</a>
+      <a href="{{ url_for('admin.stands') }}">Stands</a>
+      <a href="{{ url_for('admin.clients') }}">Clients</a>
+      <a href="{{ url_for('admin.bookings') }}">Bookings</a>
+      <a href="{{ url_for('admin.booking_new') }}">New booking</a>
+      <a href="{{ url_for('admin.commissions') }}">Commission</a>
+      {% if admin_user.role in ('super_admin', 'admin') %}
+      <a href="{{ url_for('admin.requests_list') }}">Requests</a>
+      {% endif %}
+      {% if admin_user.role == 'super_admin' %}
+      <a href="{{ url_for('admin.users') }}">Users</a>
+      {% endif %}
+    </nav>
+    <form method="post" action="{{ url_for('admin.logout') }}" class="admin-logout">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <span>{{ admin_user.display_name }} · {{ role_labels[admin_user.role] }}</span>
+      <button type="submit">Log out</button>
+    </form>
+    {% endif %}
+  </header>
+  <main id="main-content" class="admin-main">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <p class="admin-flash admin-flash-{{ category }}" role="status">{{ message }}</p>
+      {% endfor %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

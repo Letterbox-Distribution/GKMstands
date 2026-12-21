@@ -7,6 +7,9 @@ import os
 from pathlib import Path
 from flask import Flask, render_template, jsonify, request, make_response
 from bookings import register_booking_routes, booking_inventory
+from admin import register_admin, iso_weeks_from
+from database import booked_weeks_for_public, connection as db_connection
+from datetime import date
 ROOT = Path(__file__).parent
 app = Flask(__name__)
 app.config.update(TEMPLATES_AUTO_RELOAD=True, SEND_FILE_MAX_AGE_DEFAULT=0)
@@ -60,7 +63,7 @@ def showcase_styles(digest):
 
 @app.after_request
 def cache_static(response):
-    if request.path.startswith('/api/booking-requests'):
+    if request.path.startswith('/api/booking-requests') or request.path.startswith('/api/availability') or request.path.startswith('/admin'):
         response.headers['Cache-Control'] = 'no-store'
     if request.endpoint != 'static':
         return response
@@ -93,6 +96,7 @@ def load_venues():
     return json.loads((ROOT / 'data/venues.json').read_text(encoding='utf-8'))
 
 booking_form_token = register_booking_routes(app, lambda: booking_inventory(load_venues()))
+register_admin(app)
 
 def edition_context():
     return {'showcase_styles': current_style_bundle(), 'font_url': versioned_asset('vendor/manrope-0.woff2')}
@@ -114,5 +118,24 @@ def plan_campaign():
 @app.get('/api/venues')
 def inventory():
     return jsonify(json.loads((ROOT / 'data/venues.json').read_text(encoding='utf-8')))
+
+@app.get('/api/availability')
+def public_availability():
+    start = request.args.get('start', '')
+    try:
+        weeks = int(request.args.get('weeks', '1'))
+        if not start or not 1 <= weeks <= 52:
+            return jsonify(booked=[])
+        begin = date.fromisoformat(start)
+        iso = begin.isocalendar()
+        iso_year, iso_week = iso.year, iso.week
+        requested = iso_weeks_from(iso_year, iso_week, weeks)
+        with db_connection(app) as db:
+            booked = booked_weeks_for_public(db, requested)
+        response = jsonify(booked=booked)
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+    except ValueError:
+        return jsonify(booked=[]), 400
 if __name__ == '__main__':
     app.run(host='127.0.0.1', port=5000, debug=False)

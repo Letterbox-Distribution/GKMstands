@@ -1,0 +1,45 @@
+{% extends 'admin/base.html' %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<h1>Users</h1>
+<table class="admin-table">
+  <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Commission rate</th></tr></thead>
+  <tbody>
+    {% for user in users %}
+    <tr>
+      <td>{{ user.display_name }}</td>
+      <td>{{ user.email }}</td>
+      <td>{{ role_labels[user.role] }}</td>
+      <td>
+        {% if user.role == 'sales_rep' %}
+        <form method="post" action="{{ url_for('admin.user_rate', user_id=user.id) }}" class="admin-inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input name="commission_rate" type="number" min="0" max="1" step="0.01" value="{{ user.commission_rate }}">
+          <button type="submit">Save</button>
+        </form>
+        {% else %}—{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+<section class="admin-card">
+  <h2>Add a user</h2>
+  <p>Leave the password blank to generate a one-time password. It is shown once after saving.</p>
+  <form method="post" class="admin-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Name <input name="display_name" required></label>
+    <label>Email <input name="email" type="email" required></label>
+    <label>Role
+      <select name="role" required>
+        <option value="admin">Admin</option>
+        <option value="sales_rep">Sales Rep</option>
+        <option value="super_admin">Super Admin</option>
+      </select>
+    </label>
+    <label>Commission rate <input name="commission_rate" type="number" min="0" max="1" step="0.01" value="0.10"></label>
+    <label>Password <span>(optional)</span> <input name="password" type="password" autocomplete="new-password"></label>
+    <button type="submit">Create user</button>
+  </form>
+</section>
+{% endblock %}

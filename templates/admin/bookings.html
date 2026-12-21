@@ -1,0 +1,29 @@
+{% extends 'admin/base.html' %}
+{% block title %}Bookings{% endblock %}
+{% block content %}
+<h1>Bookings</h1>
+<p><a class="admin-button" href="{{ url_for('admin.booking_new') }}">Create a booking</a></p>
+<table class="admin-table">
+  <thead>
+    <tr>
+      <th>Company</th><th>Stand</th><th>Position</th><th>Weeks</th>
+      {% if admin_user.role != 'sales_rep' %}<th>Sales rep</th>{% endif %}
+      <th>Commission</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for booking in bookings %}
+    <tr>
+      <td><a href="{{ url_for('admin.booking_detail', booking_id=booking.id) }}">{{ booking.company_name }}</a></td>
+      <td>{{ booking.stand_id }} · {{ booking.stand_name }}</td>
+      <td>{{ booking.position }}</td>
+      <td>{% for week in weeks[booking.id] %}{{ week.iso_year }}-W{{ '%02d'|format(week.iso_week) }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+      {% if admin_user.role != 'sales_rep' %}<td>{{ booking.rep_name or '—' }}</td>{% endif %}
+      <td>{{ money(booking.commission_pence or 0) if booking.commission_pence is not none else '—' }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6">No bookings yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
